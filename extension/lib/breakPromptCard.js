@@ -94,14 +94,6 @@ export class BreakPromptCard {
             return Clutter.EVENT_PROPAGATE;
         }, this._actor);
 
-        this._actor.connectObject(
-            'button-press-event',
-            () => Clutter.EVENT_STOP,
-            'button-release-event',
-            () => Clutter.EVENT_STOP,
-            this._actor
-        );
-
         const header = new St.BoxLayout({
             x_expand: true,
             style_class: 'lookaway-prompt-header',

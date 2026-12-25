@@ -1,7 +1,7 @@
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 
-import {BreakController} from '../extension/lib/breakController.js';
+import {BreakController, BreakMode} from '../extension/lib/breakController.js';
 
 describe('BreakController', () => {
     it('starts in working mode with the configured work interval and 60s tick cadence', () => {
@@ -83,16 +83,31 @@ describe('BreakController', () => {
             onStateChange: state => events.push(state),
         });
 
+        // Reset from working
+        nowMs += 5 * 60_000;
+        controller.reset();
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 20);
+
+        // Reset from paused
         nowMs += 5 * 60_000;
         controller.pause();
         controller.reset();
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 20);
+
+        // Reset from prompting
+        nowMs += 20 * 60_000;
+        controller.tick();
+        assert.equal(controller.getState().mode, BreakMode.PROMPTING);
+        controller.reset();
 
         const state = controller.getState();
-        assert.equal(state.mode, 'working');
+        assert.equal(state.mode, BreakMode.WORKING);
         assert.equal(state.remainingMinutes, 20);
         assert.equal(state.remainingSeconds, 1200);
         assert.equal(state.nextTickSeconds, 60);
-        assert.equal(events.at(-1).mode, 'working');
+        assert.equal(events.at(-1).mode, BreakMode.WORKING);
     });
 
     it('runs a 1-second break countdown on takeBreak and starts a fresh work session when done', () => {
@@ -114,9 +129,14 @@ describe('BreakController', () => {
         nowMs += 5_000;
         controller.tick();
         state = controller.getState();
-        assert.equal(state.mode, 'break');
+        assert.equal(state.mode, BreakMode.BREAK);
         assert.equal(state.remainingSeconds, 15);
         assert.equal(state.nextTickSeconds, 1);
+
+        // Calling takeBreak again during an active break does not restart it
+        controller.takeBreak();
+        assert.equal(controller.getState().remainingSeconds, 15);
+        assert.equal(events.length, 2);
 
         nowMs += 15_000;
         controller.tick();

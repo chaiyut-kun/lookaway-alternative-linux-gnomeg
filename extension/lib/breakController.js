@@ -1,3 +1,10 @@
+export const BreakMode = Object.freeze({
+    WORKING: 'working',
+    PAUSED: 'paused',
+    PROMPTING: 'prompting',
+    BREAK: 'break',
+});
+
 export class BreakController {
     constructor({workMinutes = 20, breakSeconds = 20, now = () => Date.now(), onStateChange = null} = {}) {
         this._workMs = workMinutes * 60 * 1000;
@@ -5,25 +12,23 @@ export class BreakController {
         this._now = now;
         this._onStateChange = onStateChange;
 
-        this._mode = 'working';
-        this._endTimeMs = this._now() + this._workMs;
-        this._pausedRemainingMs = 0;
+        this._startWorkSession();
     }
 
     getState() {
-        if (this._mode === 'prompting') {
+        if (this._mode === BreakMode.PROMPTING) {
             return {
-                mode: 'prompting',
+                mode: BreakMode.PROMPTING,
                 remainingSeconds: 0,
                 remainingMinutes: 0,
                 nextTickSeconds: null,
             };
         }
 
-        if (this._mode === 'paused') {
+        if (this._mode === BreakMode.PAUSED) {
             const remainingSeconds = Math.ceil(this._pausedRemainingMs / 1000);
             return {
-                mode: 'paused',
+                mode: BreakMode.PAUSED,
                 remainingSeconds,
                 remainingMinutes: Math.ceil(remainingSeconds / 60),
                 nextTickSeconds: null,
@@ -35,7 +40,7 @@ export class BreakController {
         const remainingMinutes = Math.ceil(remainingSeconds / 60);
 
         let nextTickSeconds = null;
-        if (this._mode === 'break') {
+        if (this._mode === BreakMode.BREAK) {
             nextTickSeconds = remainingSeconds === 0 ? null : 1;
         } else if (remainingSeconds > 0) {
             const mod = remainingSeconds % 60;
@@ -51,60 +56,64 @@ export class BreakController {
     }
 
     tick() {
-        if (this._mode === 'working') {
+        if (this._mode === BreakMode.WORKING) {
             if (this._now() >= this._endTimeMs)
-                this._mode = 'prompting';
+                this._mode = BreakMode.PROMPTING;
             this._emit();
-        } else if (this._mode === 'break') {
-            if (this._now() >= this._endTimeMs) {
-                this._mode = 'working';
-                this._endTimeMs = this._now() + this._workMs;
-            }
+        } else if (this._mode === BreakMode.BREAK) {
+            if (this._now() >= this._endTimeMs)
+                this._startWorkSession();
             this._emit();
         }
     }
 
     pause() {
-        if (this._mode !== 'working')
+        if (this._mode !== BreakMode.WORKING)
             return;
         const remainingMs = Math.max(0, this._endTimeMs - this._now());
         if (remainingMs === 0) {
-            this._mode = 'prompting';
+            this._mode = BreakMode.PROMPTING;
         } else {
             this._pausedRemainingMs = remainingMs;
-            this._mode = 'paused';
+            this._mode = BreakMode.PAUSED;
         }
         this._emit();
     }
 
     resume() {
-        if (this._mode !== 'paused')
+        if (this._mode !== BreakMode.PAUSED)
             return;
         this._endTimeMs = this._now() + this._pausedRemainingMs;
         this._pausedRemainingMs = 0;
-        this._mode = 'working';
+        this._mode = BreakMode.WORKING;
         this._emit();
     }
 
     togglePause() {
-        if (this._mode === 'working')
+        if (this._mode === BreakMode.WORKING)
             this.pause();
-        else if (this._mode === 'paused')
+        else if (this._mode === BreakMode.PAUSED)
             this.resume();
     }
 
     reset() {
-        this._mode = 'working';
-        this._pausedRemainingMs = 0;
-        this._endTimeMs = this._now() + this._workMs;
+        this._startWorkSession();
         this._emit();
     }
 
     takeBreak() {
-        this._mode = 'break';
+        if (this._mode === BreakMode.BREAK)
+            return;
+        this._mode = BreakMode.BREAK;
         this._pausedRemainingMs = 0;
         this._endTimeMs = this._now() + this._breakMs;
         this._emit();
+    }
+
+    _startWorkSession() {
+        this._mode = BreakMode.WORKING;
+        this._pausedRemainingMs = 0;
+        this._endTimeMs = this._now() + this._workMs;
     }
 
     _emit() {

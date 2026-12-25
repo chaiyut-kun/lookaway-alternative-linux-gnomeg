@@ -9,17 +9,17 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {BreakController} from './lib/breakController.js';
+import {BreakController, BreakMode} from './lib/breakController.js';
 
 function formatIndicatorLabel(state) {
     switch (state.mode) {
-    case 'paused':
+    case BreakMode.PAUSED:
         return 'Paused';
-    case 'prompting':
+    case BreakMode.PROMPTING:
         return 'Break';
-    case 'break':
+    case BreakMode.BREAK:
         return `${state.remainingSeconds}s`;
-    case 'working':
+    case BreakMode.WORKING:
     default:
         return `${state.remainingMinutes}m`;
     }
@@ -73,15 +73,15 @@ class LookAwayIndicator extends PanelMenu.Button {
     updateState(state) {
         this._label.text = formatIndicatorLabel(state);
 
-        if (state.mode === 'paused')
+        if (state.mode === BreakMode.PAUSED)
             this.add_style_class_name('lookaway-indicator-paused');
         else
             this.remove_style_class_name('lookaway-indicator-paused');
 
-        const canTogglePause = state.mode === 'working' || state.mode === 'paused';
-        this._pauseResumeItem.label.text = state.mode === 'paused' ? 'Resume' : 'Pause';
+        const canTogglePause = state.mode === BreakMode.WORKING || state.mode === BreakMode.PAUSED;
+        this._pauseResumeItem.label.text = state.mode === BreakMode.PAUSED ? 'Resume' : 'Pause';
         this._pauseResumeItem.setSensitive(canTogglePause);
-        this._takeBreakItem.setSensitive(state.mode !== 'break');
+        this._takeBreakItem.setSensitive(state.mode !== BreakMode.BREAK);
     }
 }
 

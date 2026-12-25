@@ -295,5 +295,16 @@ describe('BreakController', () => {
         controller.onUserActive();
         assert.equal(controller.getState().mode, BreakMode.BREAK);
         assert.equal(events.length, afterBreak);
+
+        // Prompting is not disrupted by idle -> active
+        controller.reset();
+        nowMs += 20 * 60_000;
+        controller.tick();
+        assert.equal(controller.getState().mode, BreakMode.PROMPTING);
+        const afterPrompting = events.length;
+        controller.onIdle();
+        controller.onUserActive();
+        assert.equal(controller.getState().mode, BreakMode.PROMPTING);
+        assert.equal(events.length, afterPrompting);
     });
 });

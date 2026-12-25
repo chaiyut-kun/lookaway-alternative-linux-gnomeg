@@ -75,34 +75,20 @@ export class BreakController {
     }
 
     pause() {
-        if (this._mode !== BreakMode.WORKING)
-            return;
-        const remainingMs = Math.max(0, this._endTimeMs - this._now());
-        if (remainingMs === 0) {
-            this._mode = BreakMode.PROMPTING;
-        } else {
-            this._pausedRemainingMs = remainingMs;
-            this._mode = BreakMode.PAUSED;
-        }
-        this._emit();
+        this._pause({byIdle: false});
     }
 
     resume() {
         if (this._mode !== BreakMode.PAUSED)
             return;
         this._endTimeMs = this._now() + this._pausedRemainingMs;
-        this._pausedRemainingMs = 0;
-        this._pausedByIdle = false;
+        this._clearPauseState();
         this._mode = BreakMode.WORKING;
         this._emit();
     }
 
     onIdle() {
-        if (this._mode !== BreakMode.WORKING)
-            return;
-        this.pause();
-        if (this._mode === BreakMode.PAUSED)
-            this._pausedByIdle = true;
+        this._pause({byIdle: true});
     }
 
     onUserActive() {
@@ -110,6 +96,25 @@ export class BreakController {
             return;
         this._startWorkSession();
         this._emit();
+    }
+
+    _pause({byIdle}) {
+        if (this._mode !== BreakMode.WORKING)
+            return;
+        const remainingMs = Math.max(0, this._endTimeMs - this._now());
+        if (remainingMs === 0) {
+            this._mode = BreakMode.PROMPTING;
+        } else {
+            this._pausedRemainingMs = remainingMs;
+            this._pausedByIdle = byIdle;
+            this._mode = BreakMode.PAUSED;
+        }
+        this._emit();
+    }
+
+    _clearPauseState() {
+        this._pausedRemainingMs = 0;
+        this._pausedByIdle = false;
     }
 
     togglePause() {
@@ -128,8 +133,7 @@ export class BreakController {
         if (this._mode === BreakMode.BREAK)
             return;
         this._mode = BreakMode.BREAK;
-        this._pausedRemainingMs = 0;
-        this._pausedByIdle = false;
+        this._clearPauseState();
         this._endTimeMs = this._now() + this._breakMs;
         this._emit();
     }
@@ -138,16 +142,14 @@ export class BreakController {
         if (this._mode !== BreakMode.PROMPTING && this._mode !== BreakMode.BREAK)
             return;
         this._mode = BreakMode.WORKING;
-        this._pausedRemainingMs = 0;
-        this._pausedByIdle = false;
+        this._clearPauseState();
         this._endTimeMs = this._now() + this._snoozeMs;
         this._emit();
     }
 
     _startWorkSession() {
         this._mode = BreakMode.WORKING;
-        this._pausedRemainingMs = 0;
-        this._pausedByIdle = false;
+        this._clearPauseState();
         this._endTimeMs = this._now() + this._workMs;
     }
 

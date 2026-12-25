@@ -162,6 +162,17 @@ export default class LookAwayExtension extends Extension {
         };
     }
 
+    _readCoverConfig() {
+        return {
+            enabled: this._settings.get_boolean('enable-cover-page'),
+            title: this._settings.get_string('cover-title'),
+            subtitle: this._settings.get_string('cover-subtitle'),
+            bgColor: this._settings.get_string('cover-bg-color'),
+            bgOpacity: this._settings.get_int('cover-bg-opacity'),
+            bgImage: this._settings.get_string('cover-bg-image'),
+        };
+    }
+
     _setupSettingsListeners() {
         const durationKeys = [
             'work-interval-minutes',
@@ -171,6 +182,21 @@ export default class LookAwayExtension extends Extension {
         for (const key of durationKeys) {
             const id = this._settings.connect(`changed::${key}`, () => {
                 this._controller?.updateConfig(this._readDurationConfig());
+            });
+            this._settingsSignalIds.push(id);
+        }
+
+        const coverKeys = [
+            'enable-cover-page',
+            'cover-title',
+            'cover-subtitle',
+            'cover-bg-color',
+            'cover-bg-opacity',
+            'cover-bg-image',
+        ];
+        for (const key of coverKeys) {
+            const id = this._settings.connect(`changed::${key}`, () => {
+                this._promptCard?.updateConfig(this._readCoverConfig());
             });
             this._settingsSignalIds.push(id);
         }
@@ -284,6 +310,7 @@ export default class LookAwayExtension extends Extension {
             this._promptCard = new BreakPromptCard({
                 onTakeBreak: () => this._controller?.takeBreak(),
                 onDismiss: () => this._controller?.snooze(),
+                config: this._readCoverConfig(),
             });
         }
         this._promptCard.updateState(state);

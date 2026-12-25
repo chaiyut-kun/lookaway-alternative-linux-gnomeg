@@ -424,4 +424,28 @@ describe('BreakController', () => {
         assert.equal(controller.getState().mode, BreakMode.BREAK);
         assert.equal(events.length, afterBreak);
     });
+
+    it('keeps timer paused when returning from idle while still in fullscreen', () => {
+        let nowMs = 1_000_000;
+        const controller = new BreakController({
+            workMinutes: 20,
+            now: () => nowMs,
+        });
+
+        nowMs += 5 * 60_000;
+        controller.onIdle();
+        controller.onFullscreenChanged(true);
+
+        // User moves mouse while fullscreen is still active: session resets but stays paused
+        controller.onUserActive();
+        assert.equal(controller.getState().mode, BreakMode.PAUSED);
+        assert.equal(controller.getState().remainingMinutes, 20);
+        assert.equal(controller.getState().nextTickSeconds, null);
+
+        // Leaving fullscreen resumes the fresh work session
+        controller.onFullscreenChanged(false);
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 20);
+        assert.equal(controller.getState().nextTickSeconds, 60);
+    });
 });

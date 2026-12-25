@@ -5,6 +5,13 @@ export const BreakMode = Object.freeze({
     BREAK: 'break',
 });
 
+const PauseReason = Object.freeze({
+    NONE: 'none',
+    MANUAL: 'manual',
+    IDLE: 'idle',
+    FULLSCREEN: 'fullscreen',
+});
+
 export class BreakController {
     constructor({
         workMinutes = 20,
@@ -18,6 +25,7 @@ export class BreakController {
         this._snoozeMs = snoozeMinutes * 60 * 1000;
         this._now = now;
         this._onStateChange = onStateChange;
+        this._isFullscreen = false;
 
         this._startWorkSession();
     }
@@ -75,7 +83,7 @@ export class BreakController {
     }
 
     pause() {
-        this._pause({byIdle: false});
+        this._pause(PauseReason.MANUAL);
     }
 
     resume() {
@@ -93,44 +101,45 @@ export class BreakController {
     }
 
     onIdle() {
-        this._pause({byIdle: true});
+        this._pause(PauseReason.IDLE);
     }
 
     onUserActive() {
-        if (!this._pausedByIdle)
+        if (this._pauseReason !== PauseReason.IDLE)
             return;
         this._startWorkSession();
-        this._emit();
+        if (this._isFullscreen)
+            this._pause(PauseReason.FULLSCREEN);
+        else
+            this._emit();
     }
 
     onFullscreenChanged(isFullscreen) {
-        if (isFullscreen) {
-            this._pause({byFullscreen: true});
+        this._isFullscreen = Boolean(isFullscreen);
+        if (this._isFullscreen) {
+            this._pause(PauseReason.FULLSCREEN);
             return;
         }
-        if (!this._pausedByFullscreen)
+        if (this._pauseReason !== PauseReason.FULLSCREEN)
             return;
         this.resume();
     }
 
-    _pause({byIdle = false, byFullscreen = false} = {}) {
-        if (this._mode === BreakMode.PROMPTING && byFullscreen) {
-            this._pausedRemainingMs = 0;
-            this._pausedByIdle = false;
-            this._pausedByFullscreen = true;
-            this._mode = BreakMode.PAUSED;
-            this._emit();
+    _pause(reason) {
+        const isFullscreenPause = reason === PauseReason.FULLSCREEN;
+        let remainingMs;
+        if (this._mode === BreakMode.PROMPTING && isFullscreenPause)
+            remainingMs = 0;
+        else if (this._mode === BreakMode.WORKING)
+            remainingMs = Math.max(0, this._endTimeMs - this._now());
+        else
             return;
-        }
-        if (this._mode !== BreakMode.WORKING)
-            return;
-        const remainingMs = Math.max(0, this._endTimeMs - this._now());
-        if (remainingMs === 0 && !byFullscreen) {
+
+        if (remainingMs === 0 && !isFullscreenPause) {
             this._mode = BreakMode.PROMPTING;
         } else {
             this._pausedRemainingMs = remainingMs;
-            this._pausedByIdle = byIdle;
-            this._pausedByFullscreen = byFullscreen;
+            this._pauseReason = reason;
             this._mode = BreakMode.PAUSED;
         }
         this._emit();
@@ -138,8 +147,7 @@ export class BreakController {
 
     _clearPauseState() {
         this._pausedRemainingMs = 0;
-        this._pausedByIdle = false;
-        this._pausedByFullscreen = false;
+        this._pauseReason = PauseReason.NONE;
     }
 
     togglePause() {

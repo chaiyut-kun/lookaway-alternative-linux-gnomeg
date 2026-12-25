@@ -1,0 +1,9 @@
+{
+  "uuid": "lookaway@chaiyut-kun.github.io",
+  "name": "LookAway for GNOME",
+  "description": "Lightweight, battery-friendly break reminder for GNOME Shell.",
+  "shell-version": [
+    "50"
+  ],
+  "version": 1
+}

@@ -1,0 +1,142 @@
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import St from 'gi://St';
+
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+import {BreakController} from './lib/breakController.js';
+
+function formatIndicatorLabel(state) {
+    switch (state.mode) {
+    case 'paused':
+        return 'Paused';
+    case 'prompting':
+        return 'Break';
+    case 'break':
+        return `${state.remainingSeconds}s`;
+    case 'working':
+    default:
+        return `${state.remainingMinutes}m`;
+    }
+}
+
+class LookAwayIndicator extends PanelMenu.Button {
+    static {
+        GObject.registerClass(this);
+    }
+
+    constructor(extensionPath, callbacks) {
+        super(0.5, 'LookAway');
+
+        const box = new St.BoxLayout({
+            style_class: 'panel-status-menu-box lookaway-indicator-box',
+        });
+
+        const iconPath = `${extensionPath}/icons/lookaway-symbolic.svg`;
+        const iconProps = {
+            style_class: 'system-status-icon lookaway-indicator-icon',
+        };
+        if (GLib.file_test(iconPath, GLib.FileTest.EXISTS))
+            iconProps.gicon = Gio.icon_new_for_string(iconPath);
+        else
+            iconProps.icon_name = 'view-reveal-symbolic';
+
+        this._icon = new St.Icon(iconProps);
+        this._label = new St.Label({
+            text: '',
+            y_align: Clutter.ActorAlign.CENTER,
+            style_class: 'lookaway-indicator-label',
+        });
+
+        box.add_child(this._icon);
+        box.add_child(this._label);
+        this.add_child(box);
+
+        this._takeBreakItem = new PopupMenu.PopupMenuItem('Take a Break');
+        this._takeBreakItem.connectObject('activate', () => callbacks.onTakeBreak(), this);
+        this.menu.addMenuItem(this._takeBreakItem);
+
+        this._pauseResumeItem = new PopupMenu.PopupMenuItem('Pause');
+        this._pauseResumeItem.connectObject('activate', () => callbacks.onTogglePause(), this);
+        this.menu.addMenuItem(this._pauseResumeItem);
+
+        this._resetItem = new PopupMenu.PopupMenuItem('Reset');
+        this._resetItem.connectObject('activate', () => callbacks.onReset(), this);
+        this.menu.addMenuItem(this._resetItem);
+    }
+
+    updateState(state) {
+        this._label.text = formatIndicatorLabel(state);
+
+        if (state.mode === 'paused')
+            this.add_style_class_name('lookaway-indicator-paused');
+        else
+            this.remove_style_class_name('lookaway-indicator-paused');
+
+        const canTogglePause = state.mode === 'working' || state.mode === 'paused';
+        this._pauseResumeItem.label.text = state.mode === 'paused' ? 'Resume' : 'Pause';
+        this._pauseResumeItem.setSensitive(canTogglePause);
+        this._takeBreakItem.setSensitive(state.mode !== 'break');
+    }
+}
+
+export default class LookAwayExtension extends Extension {
+    enable() {
+        this._timerId = null;
+
+        this._controller = new BreakController({
+            onStateChange: state => this._onStateChange(state),
+        });
+
+        this._indicator = new LookAwayIndicator(this.path, {
+            onTakeBreak: () => this._controller?.takeBreak(),
+            onTogglePause: () => this._controller?.togglePause(),
+            onReset: () => this._controller?.reset(),
+        });
+
+        Main.panel.addToStatusArea(this.uuid, this._indicator);
+        this._onStateChange(this._controller.getState());
+    }
+
+    disable() {
+        this._clearTimer();
+
+        this._indicator?.destroy();
+        this._indicator = null;
+        this._controller = null;
+    }
+
+    _onStateChange(state) {
+        this._indicator?.updateState(state);
+        this._scheduleNextTick(state.nextTickSeconds);
+    }
+
+    _scheduleNextTick(delaySeconds) {
+        this._clearTimer();
+
+        if (delaySeconds === null || delaySeconds === undefined)
+            return;
+
+        this._timerId = GLib.timeout_add_seconds(
+            GLib.PRIORITY_DEFAULT,
+            delaySeconds,
+            () => {
+                this._timerId = null;
+                this._controller?.tick();
+                return GLib.SOURCE_REMOVE;
+            }
+        );
+    }
+
+    _clearTimer() {
+        if (this._timerId !== null) {
+            GLib.Source.remove(this._timerId);
+            this._timerId = null;
+        }
+    }
+}

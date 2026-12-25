@@ -1,0 +1,11 @@
+.lookaway-indicator-box {
+    spacing: 4px;
+}
+
+.lookaway-indicator-label {
+    font-feature-settings: "tnum";
+}
+
+.lookaway-indicator-paused {
+    opacity: 0.6;
+}

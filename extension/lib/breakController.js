@@ -1,0 +1,113 @@
+export class BreakController {
+    constructor({workMinutes = 20, breakSeconds = 20, now = () => Date.now(), onStateChange = null} = {}) {
+        this._workMs = workMinutes * 60 * 1000;
+        this._breakMs = breakSeconds * 1000;
+        this._now = now;
+        this._onStateChange = onStateChange;
+
+        this._mode = 'working';
+        this._endTimeMs = this._now() + this._workMs;
+        this._pausedRemainingMs = 0;
+    }
+
+    getState() {
+        if (this._mode === 'prompting') {
+            return {
+                mode: 'prompting',
+                remainingSeconds: 0,
+                remainingMinutes: 0,
+                nextTickSeconds: null,
+            };
+        }
+
+        if (this._mode === 'paused') {
+            const remainingSeconds = Math.ceil(this._pausedRemainingMs / 1000);
+            return {
+                mode: 'paused',
+                remainingSeconds,
+                remainingMinutes: Math.ceil(remainingSeconds / 60),
+                nextTickSeconds: null,
+            };
+        }
+
+        const remainingMs = Math.max(0, this._endTimeMs - this._now());
+        const remainingSeconds = Math.ceil(remainingMs / 1000);
+        const remainingMinutes = Math.ceil(remainingSeconds / 60);
+
+        let nextTickSeconds = null;
+        if (this._mode === 'break') {
+            nextTickSeconds = remainingSeconds === 0 ? null : 1;
+        } else if (remainingSeconds > 0) {
+            const mod = remainingSeconds % 60;
+            nextTickSeconds = mod === 0 ? 60 : mod;
+        }
+
+        return {
+            mode: this._mode,
+            remainingSeconds,
+            remainingMinutes,
+            nextTickSeconds,
+        };
+    }
+
+    tick() {
+        if (this._mode === 'working') {
+            if (this._now() >= this._endTimeMs)
+                this._mode = 'prompting';
+            this._emit();
+        } else if (this._mode === 'break') {
+            if (this._now() >= this._endTimeMs) {
+                this._mode = 'working';
+                this._endTimeMs = this._now() + this._workMs;
+            }
+            this._emit();
+        }
+    }
+
+    pause() {
+        if (this._mode !== 'working')
+            return;
+        const remainingMs = Math.max(0, this._endTimeMs - this._now());
+        if (remainingMs === 0) {
+            this._mode = 'prompting';
+        } else {
+            this._pausedRemainingMs = remainingMs;
+            this._mode = 'paused';
+        }
+        this._emit();
+    }
+
+    resume() {
+        if (this._mode !== 'paused')
+            return;
+        this._endTimeMs = this._now() + this._pausedRemainingMs;
+        this._pausedRemainingMs = 0;
+        this._mode = 'working';
+        this._emit();
+    }
+
+    togglePause() {
+        if (this._mode === 'working')
+            this.pause();
+        else if (this._mode === 'paused')
+            this.resume();
+    }
+
+    reset() {
+        this._mode = 'working';
+        this._pausedRemainingMs = 0;
+        this._endTimeMs = this._now() + this._workMs;
+        this._emit();
+    }
+
+    takeBreak() {
+        this._mode = 'break';
+        this._pausedRemainingMs = 0;
+        this._endTimeMs = this._now() + this._breakMs;
+        this._emit();
+    }
+
+    _emit() {
+        this._onStateChange?.(this.getState());
+    }
+}

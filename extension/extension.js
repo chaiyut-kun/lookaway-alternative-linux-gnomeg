@@ -159,6 +159,7 @@ export default class LookAwayExtension extends Extension {
             workMinutes: this._settings.get_int('work-interval-minutes'),
             breakSeconds: this._settings.get_int('break-duration-seconds'),
             snoozeMinutes: this._settings.get_int('snooze-duration-minutes'),
+            enableSnooze: this._settings.get_boolean('enable-snooze'),
         };
     }
 
@@ -178,6 +179,7 @@ export default class LookAwayExtension extends Extension {
             'work-interval-minutes',
             'break-duration-seconds',
             'snooze-duration-minutes',
+            'enable-snooze',
         ];
         for (const key of durationKeys) {
             const id = this._settings.connect(`changed::${key}`, () => {

@@ -238,14 +238,23 @@ export default class LookAwayPreferences extends ExtensionPreferences {
             step: 1,
         }));
 
-        scheduleGroup.add(createSpinRow(settings, {
+        const enableSnoozeRow = new Adw.SwitchRow({
+            title: 'Enable snooze',
+            subtitle: 'Use a custom snooze duration when dismissing; when off, uses the work interval',
+        });
+        settings.bind('enable-snooze', enableSnoozeRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        scheduleGroup.add(enableSnoozeRow);
+
+        const snoozeDurationRow = createSpinRow(settings, {
             key: 'snooze-duration-minutes',
             title: 'Snooze duration',
             subtitle: 'Minutes to wait after clicking Continue Working',
             min: 1,
             max: 60,
             step: 1,
-        }));
+        });
+        settings.bind('enable-snooze', snoozeDurationRow, 'sensitive', Gio.SettingsBindFlags.GET);
+        scheduleGroup.add(snoozeDurationRow);
 
         generalPage.add(scheduleGroup);
         window.add(generalPage);

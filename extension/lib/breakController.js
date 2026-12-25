@@ -23,12 +23,13 @@ export class BreakController {
         workMinutes = 20,
         breakSeconds = 20,
         snoozeMinutes = 5,
+        enableSnooze = true,
         now = () => Date.now(),
         onStateChange = null,
         onSnapshot = null,
         initialSnapshot = null,
     } = {}) {
-        this.updateConfig({workMinutes, breakSeconds, snoozeMinutes});
+        this.updateConfig({workMinutes, breakSeconds, snoozeMinutes, enableSnooze});
         this._now = now;
         this._onStateChange = onStateChange;
         this._onSnapshot = onSnapshot;
@@ -50,13 +51,15 @@ export class BreakController {
         };
     }
 
-    updateConfig({workMinutes, breakSeconds, snoozeMinutes} = {}) {
+    updateConfig({workMinutes, breakSeconds, snoozeMinutes, enableSnooze} = {}) {
         if (workMinutes !== undefined)
             this._workMs = workMinutes * 60 * 1000;
         if (breakSeconds !== undefined)
             this._breakMs = breakSeconds * 1000;
         if (snoozeMinutes !== undefined)
             this._snoozeMs = snoozeMinutes * 60 * 1000;
+        if (enableSnooze !== undefined)
+            this._enableSnooze = Boolean(enableSnooze);
     }
 
     getState() {
@@ -205,7 +208,7 @@ export class BreakController {
             return;
         this._mode = BreakMode.WORKING;
         this._clearPauseState();
-        this._endTimeMs = this._now() + this._snoozeMs;
+        this._endTimeMs = this._now() + (this._enableSnooze ? this._snoozeMs : this._workMs);
         this._emit();
     }
 

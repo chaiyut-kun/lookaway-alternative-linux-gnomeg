@@ -655,4 +655,41 @@ describe('BreakController', () => {
         controller.reset();
         assert.equal(controller.getState().remainingMinutes, 30);
     });
+
+    it('uses workMinutes on snooze when enableSnooze is false', () => {
+        let nowMs = 1_000_000;
+        const controller = new BreakController({
+            workMinutes: 1,
+            breakSeconds: 20,
+            snoozeMinutes: 5,
+            enableSnooze: false,
+            now: () => nowMs,
+        });
+
+        // Dismiss from prompting uses workMinutes (1m) instead of snoozeMinutes (5m)
+        nowMs += 60_000;
+        controller.tick();
+        assert.equal(controller.getState().mode, BreakMode.PROMPTING);
+
+        controller.snooze();
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 1);
+        assert.equal(controller.getState().remainingSeconds, 60);
+
+        // Dismiss during active break also uses workMinutes (1m)
+        controller.takeBreak();
+        assert.equal(controller.getState().mode, BreakMode.BREAK);
+        controller.snooze();
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 1);
+        assert.equal(controller.getState().remainingSeconds, 60);
+
+        // Re-enabling snooze dynamically switches back to snoozeMinutes (5m)
+        controller.updateConfig({enableSnooze: true});
+        controller.takeBreak();
+        controller.snooze();
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 5);
+        assert.equal(controller.getState().remainingSeconds, 300);
+    });
 });

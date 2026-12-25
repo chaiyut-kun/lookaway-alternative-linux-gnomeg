@@ -19,6 +19,11 @@
       <summary>Idle pause threshold (minutes)</summary>
       <description>Minutes of inactivity before automatically pausing the work timer.</description>
     </key>
+    <key name="enable-snooze" type="b">
+      <default>true</default>
+      <summary>Enable snooze</summary>
+      <description>When enabled, dismissing a break prompt postpones the next break using the snooze duration. When disabled, it resets to the work interval.</description>
+    </key>
     <key name="snooze-duration-minutes" type="i">
       <range min="1" max="60"/>
       <default>5</default>

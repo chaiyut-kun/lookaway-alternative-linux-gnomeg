@@ -585,6 +585,33 @@ describe('BreakController', () => {
         assert.equal(restoredExpiredBreak.getState().mode, BreakMode.WORKING);
         assert.equal(restoredExpiredBreak.getState().remainingMinutes, 20);
 
+        // Recover persisted PROMPTING state directly
+        const restoredPrompting = new BreakController({
+            workMinutes: 20,
+            now: () => nowMs,
+            initialSnapshot: {
+                mode: BreakMode.PROMPTING,
+                endTimeMs: null,
+                pausedRemainingMs: 0,
+                pauseReason: 'none',
+            },
+        });
+        assert.equal(restoredPrompting.getState().mode, BreakMode.PROMPTING);
+        assert.equal(restoredPrompting.getState().nextTickSeconds, null);
+
+        // PAUSED snapshot with invalid pauseReason 'none' falls back to manual pause
+        const restoredBadReason = new BreakController({
+            workMinutes: 20,
+            now: () => nowMs,
+            initialSnapshot: {
+                mode: BreakMode.PAUSED,
+                endTimeMs: null,
+                pausedRemainingMs: 120_000,
+                pauseReason: 'none',
+            },
+        });
+        assert.equal(restoredBadReason.getSnapshot().pauseReason, 'manual');
+
         // Invalid snapshot falls back cleanly to a fresh work session
         const fallback = new BreakController({
             workMinutes: 20,

@@ -117,9 +117,7 @@ export default class LookAwayExtension extends Extension {
 
         const rawSnapshot = this._settings.get_string('timer-state-snapshot');
         this._controller = new BreakController({
-            workMinutes: this._settings.get_int('work-interval-minutes'),
-            breakSeconds: this._settings.get_int('break-duration-seconds'),
-            snoozeMinutes: this._settings.get_int('snooze-duration-minutes'),
+            ...this._readDurationConfig(),
             initialSnapshot: parseSnapshot(rawSnapshot),
             onStateChange: state => this._onStateChange(state),
             onSnapshot: snapshot => this._saveSnapshot(snapshot),
@@ -156,6 +154,14 @@ export default class LookAwayExtension extends Extension {
         this._settings = null;
     }
 
+    _readDurationConfig() {
+        return {
+            workMinutes: this._settings.get_int('work-interval-minutes'),
+            breakSeconds: this._settings.get_int('break-duration-seconds'),
+            snoozeMinutes: this._settings.get_int('snooze-duration-minutes'),
+        };
+    }
+
     _setupSettingsListeners() {
         const durationKeys = [
             'work-interval-minutes',
@@ -164,11 +170,7 @@ export default class LookAwayExtension extends Extension {
         ];
         for (const key of durationKeys) {
             const id = this._settings.connect(`changed::${key}`, () => {
-                this._controller?.updateConfig({
-                    workMinutes: this._settings.get_int('work-interval-minutes'),
-                    breakSeconds: this._settings.get_int('break-duration-seconds'),
-                    snoozeMinutes: this._settings.get_int('snooze-duration-minutes'),
-                });
+                this._controller?.updateConfig(this._readDurationConfig());
             });
             this._settingsSignalIds.push(id);
         }
@@ -228,6 +230,9 @@ export default class LookAwayExtension extends Extension {
             thresholdMs,
             () => this._onIdle()
         );
+
+        if (this._controller?.getSnapshot().pauseReason === 'idle')
+            this._registerUserActiveWatch();
     }
 
     _onIdle() {
@@ -235,6 +240,10 @@ export default class LookAwayExtension extends Extension {
         if (!this._idleMonitor)
             return;
 
+        this._registerUserActiveWatch();
+    }
+
+    _registerUserActiveWatch() {
         if (this._userActiveWatchId !== null) {
             this._idleMonitor.remove_watch(this._userActiveWatchId);
             this._userActiveWatchId = null;

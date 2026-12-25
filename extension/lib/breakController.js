@@ -12,7 +12,11 @@ const PauseReason = Object.freeze({
     FULLSCREEN: 'fullscreen',
 });
 
-const VALID_PAUSE_REASONS = new Set(Object.values(PauseReason));
+const ACTIVE_PAUSE_REASONS = new Set([
+    PauseReason.MANUAL,
+    PauseReason.IDLE,
+    PauseReason.FULLSCREEN,
+]);
 
 export class BreakController {
     constructor({
@@ -24,9 +28,7 @@ export class BreakController {
         onSnapshot = null,
         initialSnapshot = null,
     } = {}) {
-        this._workMs = workMinutes * 60 * 1000;
-        this._breakMs = breakSeconds * 1000;
-        this._snoozeMs = snoozeMinutes * 60 * 1000;
+        this.updateConfig({workMinutes, breakSeconds, snoozeMinutes});
         this._now = now;
         this._onStateChange = onStateChange;
         this._onSnapshot = onSnapshot;
@@ -245,7 +247,7 @@ export class BreakController {
                 return false;
             this._mode = BreakMode.PAUSED;
             this._pausedRemainingMs = snapshot.pausedRemainingMs;
-            this._pauseReason = VALID_PAUSE_REASONS.has(snapshot.pauseReason)
+            this._pauseReason = ACTIVE_PAUSE_REASONS.has(snapshot.pauseReason)
                 ? snapshot.pauseReason
                 : PauseReason.MANUAL;
             return true;

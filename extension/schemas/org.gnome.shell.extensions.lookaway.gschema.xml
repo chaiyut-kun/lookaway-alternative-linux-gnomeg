@@ -52,7 +52,7 @@
     </key>
     <key name="cover-bg-opacity" type="i">
       <range min="0" max="100"/>
-      <default>85</default>
+      <default>25</default>
       <summary>Cover page background opacity</summary>
       <description>Opacity percentage (0–100) for the cover page background color or tint overlay.</description>
     </key>

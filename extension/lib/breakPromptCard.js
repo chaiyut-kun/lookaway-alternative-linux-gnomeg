@@ -14,7 +14,7 @@ const DEFAULT_COVER_CONFIG = Object.freeze({
     title: "It's time to stop, look away",
     subtitle: 'Look at something 20 feet away for 20 seconds.',
     bgColor: '#1e1e22',
-    bgOpacity: 85,
+    bgOpacity: 25,
     bgImage: '',
 });
 

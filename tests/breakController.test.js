@@ -162,4 +162,66 @@ describe('BreakController', () => {
         assert.equal(state.mode, 'prompting');
         assert.equal(state.nextTickSeconds, null);
     });
+
+    it('snoozes for the configured duration when dismissed from prompting', () => {
+        let nowMs = 1_000_000;
+        const events = [];
+        const controller = new BreakController({
+            workMinutes: 20,
+            snoozeMinutes: 5,
+            now: () => nowMs,
+            onStateChange: state => events.push(state),
+        });
+
+        nowMs += 20 * 60_000;
+        controller.tick();
+        assert.equal(controller.getState().mode, BreakMode.PROMPTING);
+
+        controller.snooze();
+        const snoozed = controller.getState();
+        assert.equal(snoozed.mode, BreakMode.WORKING);
+        assert.equal(snoozed.remainingMinutes, 5);
+        assert.equal(snoozed.remainingSeconds, 300);
+        assert.equal(snoozed.nextTickSeconds, 60);
+        assert.equal(events.at(-1).mode, BreakMode.WORKING);
+
+        nowMs += 5 * 60_000;
+        controller.tick();
+        assert.equal(controller.getState().mode, BreakMode.PROMPTING);
+    });
+
+    it('snoozes when dismissed during an active break and ignores snooze while working or paused', () => {
+        let nowMs = 1_000_000;
+        const events = [];
+        const controller = new BreakController({
+            workMinutes: 20,
+            breakSeconds: 20,
+            snoozeMinutes: 5,
+            now: () => nowMs,
+            onStateChange: state => events.push(state),
+        });
+
+        // No-op while working
+        controller.snooze();
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 20);
+        assert.equal(events.length, 0);
+
+        // No-op while paused
+        controller.pause();
+        const eventCountAfterPause = events.length;
+        controller.snooze();
+        assert.equal(controller.getState().mode, BreakMode.PAUSED);
+        assert.equal(events.length, eventCountAfterPause);
+
+        // Dismisses active break and snoozes for 5 minutes
+        controller.takeBreak();
+        assert.equal(controller.getState().mode, BreakMode.BREAK);
+        controller.snooze();
+        const snoozed = controller.getState();
+        assert.equal(snoozed.mode, BreakMode.WORKING);
+        assert.equal(snoozed.remainingMinutes, 5);
+        assert.equal(snoozed.remainingSeconds, 300);
+        assert.equal(snoozed.nextTickSeconds, 60);
+    });
 });

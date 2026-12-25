@@ -9,3 +9,75 @@
 .lookaway-indicator-paused {
     opacity: 0.6;
 }
+
+.lookaway-prompt-card {
+    width: 360px;
+    padding: 16px 20px 20px 20px;
+    spacing: 12px;
+    border-radius: 16px;
+    background-color: rgba(30, 30, 34, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    color: #f6f6f7;
+}
+
+.lookaway-prompt-header {
+    margin-bottom: -4px;
+}
+
+.lookaway-prompt-close {
+    padding: 4px;
+    border-radius: 999px;
+    background-color: transparent;
+    color: rgba(246, 246, 247, 0.72);
+}
+
+.lookaway-prompt-close:hover,
+.lookaway-prompt-close:focus {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+.lookaway-prompt-title {
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.lookaway-prompt-countdown {
+    font-size: 32px;
+    font-weight: 700;
+    font-feature-settings: "tnum";
+    text-align: center;
+    padding: 4px 0 8px 0;
+}
+
+.lookaway-prompt-actions {
+    spacing: 10px;
+    margin-top: 4px;
+}
+
+.lookaway-prompt-button {
+    padding: 8px 14px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #f6f6f7;
+}
+
+.lookaway-prompt-button:hover,
+.lookaway-prompt-button:focus {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.lookaway-prompt-button-primary {
+    background-color: rgba(53, 132, 228, 0.92);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.lookaway-prompt-button-primary:hover,
+.lookaway-prompt-button-primary:focus {
+    background-color: rgba(75, 149, 236, 0.96);
+}

@@ -10,6 +10,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {BreakController, BreakMode} from './lib/breakController.js';
+import {BreakPromptCard} from './lib/breakPromptCard.js';
 
 function formatIndicatorLabel(state) {
     switch (state.mode) {
@@ -88,6 +89,7 @@ class LookAwayIndicator extends PanelMenu.Button {
 export default class LookAwayExtension extends Extension {
     enable() {
         this._timerId = null;
+        this._promptCard = null;
 
         this._controller = new BreakController({
             onStateChange: state => this._onStateChange(state),
@@ -105,6 +107,7 @@ export default class LookAwayExtension extends Extension {
 
     disable() {
         this._clearTimer();
+        this._destroyPromptCard();
 
         this._indicator?.destroy();
         this._indicator = null;
@@ -113,7 +116,29 @@ export default class LookAwayExtension extends Extension {
 
     _onStateChange(state) {
         this._indicator?.updateState(state);
+        this._syncPromptCard(state);
         this._scheduleNextTick(state.nextTickSeconds);
+    }
+
+    _syncPromptCard(state) {
+        const shouldShow = state.mode === BreakMode.PROMPTING || state.mode === BreakMode.BREAK;
+        if (!shouldShow) {
+            this._destroyPromptCard();
+            return;
+        }
+
+        if (!this._promptCard) {
+            this._promptCard = new BreakPromptCard({
+                onTakeBreak: () => this._controller?.takeBreak(),
+                onDismiss: () => this._controller?.snooze(),
+            });
+        }
+        this._promptCard.updateState(state);
+    }
+
+    _destroyPromptCard() {
+        this._promptCard?.destroy();
+        this._promptCard = null;
     }
 
     _scheduleNextTick(delaySeconds) {

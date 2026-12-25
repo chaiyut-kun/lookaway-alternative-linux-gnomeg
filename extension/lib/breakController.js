@@ -6,9 +6,16 @@ export const BreakMode = Object.freeze({
 });
 
 export class BreakController {
-    constructor({workMinutes = 20, breakSeconds = 20, now = () => Date.now(), onStateChange = null} = {}) {
+    constructor({
+        workMinutes = 20,
+        breakSeconds = 20,
+        snoozeMinutes = 5,
+        now = () => Date.now(),
+        onStateChange = null,
+    } = {}) {
         this._workMs = workMinutes * 60 * 1000;
         this._breakMs = breakSeconds * 1000;
+        this._snoozeMs = snoozeMinutes * 60 * 1000;
         this._now = now;
         this._onStateChange = onStateChange;
 
@@ -107,6 +114,15 @@ export class BreakController {
         this._mode = BreakMode.BREAK;
         this._pausedRemainingMs = 0;
         this._endTimeMs = this._now() + this._breakMs;
+        this._emit();
+    }
+
+    snooze() {
+        if (this._mode !== BreakMode.PROMPTING && this._mode !== BreakMode.BREAK)
+            return;
+        this._mode = BreakMode.WORKING;
+        this._pausedRemainingMs = 0;
+        this._endTimeMs = this._now() + this._snoozeMs;
         this._emit();
     }
 

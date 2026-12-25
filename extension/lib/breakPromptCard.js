@@ -18,14 +18,13 @@ export class BreakPromptCard {
             style_class: 'lookaway-prompt-card',
         });
 
-        this._handleKeyPress = (_actor, event) => {
+        this._actor.connectObject('key-press-event', (_actor, event) => {
             if (event.get_key_symbol() === Clutter.KEY_Escape) {
                 this._onDismiss?.();
                 return Clutter.EVENT_STOP;
             }
             return Clutter.EVENT_PROPAGATE;
-        };
-        this._actor.connectObject('key-press-event', this._handleKeyPress, this._actor);
+        }, this._actor);
 
         const header = new St.BoxLayout({
             x_expand: true,
@@ -33,7 +32,7 @@ export class BreakPromptCard {
         });
 
         const spacer = new St.Widget({x_expand: true});
-        this._closeButton = new St.Button({
+        const closeButton = new St.Button({
             style_class: 'lookaway-prompt-close',
             accessible_name: 'Close break prompt',
             can_focus: true,
@@ -42,20 +41,19 @@ export class BreakPromptCard {
                 icon_size: 16,
             }),
         });
-        this._closeButton.connectObject('clicked', () => this._onDismiss?.(), this._actor);
-        this._closeButton.connectObject('key-press-event', this._handleKeyPress, this._actor);
+        closeButton.connectObject('clicked', () => this._onDismiss?.(), this._actor);
 
         header.add_child(spacer);
-        header.add_child(this._closeButton);
+        header.add_child(closeButton);
         this._actor.add_child(header);
 
-        this._titleLabel = new St.Label({
+        const titleLabel = new St.Label({
             text: "It's time to stop, look away",
             style_class: 'lookaway-prompt-title',
             x_align: Clutter.ActorAlign.CENTER,
         });
-        this._titleLabel.clutter_text.line_wrap = true;
-        this._actor.add_child(this._titleLabel);
+        titleLabel.clutter_text.line_wrap = true;
+        this._actor.add_child(titleLabel);
 
         this._countdownLabel = new St.Label({
             text: '',
@@ -70,33 +68,30 @@ export class BreakPromptCard {
             x_align: Clutter.ActorAlign.CENTER,
         });
 
-        this._takeBreakButton = new St.Button({
+        const takeBreakButton = new St.Button({
             label: 'Take a Break',
             style_class: 'button lookaway-prompt-button lookaway-prompt-button-primary',
             can_focus: true,
         });
-        this._takeBreakButton.connectObject('clicked', () => this._onTakeBreak?.(), this._actor);
-        this._takeBreakButton.connectObject('key-press-event', this._handleKeyPress, this._actor);
+        takeBreakButton.connectObject('clicked', () => this._onTakeBreak?.(), this._actor);
 
-        this._continueButton = new St.Button({
+        const continueButton = new St.Button({
             label: 'Continue Working',
             style_class: 'button lookaway-prompt-button',
             can_focus: true,
         });
-        this._continueButton.connectObject('clicked', () => this._onDismiss?.(), this._actor);
-        this._continueButton.connectObject('key-press-event', this._handleKeyPress, this._actor);
+        continueButton.connectObject('clicked', () => this._onDismiss?.(), this._actor);
 
-        this._actionsBox.add_child(this._takeBreakButton);
-        this._actionsBox.add_child(this._continueButton);
+        this._actionsBox.add_child(takeBreakButton);
+        this._actionsBox.add_child(continueButton);
         this._actor.add_child(this._actionsBox);
-
-        this._actor.connectObject('notify::allocation', () => this._centerOnMonitor(), this._actor);
 
         Main.layoutManager.addTopChrome(this._actor, {
             affectsStruts: false,
             trackFullscreen: false,
         });
         this._centerOnMonitor();
+        this._actor.grab_key_focus();
     }
 
     updateState(state) {
@@ -104,11 +99,15 @@ export class BreakPromptCard {
             return;
 
         const isBreak = state.mode === BreakMode.BREAK;
+        const modeChanged = this._actionsBox.visible === isBreak;
         this._actionsBox.visible = !isBreak;
         this._countdownLabel.visible = isBreak;
 
-        if (isBreak)
+        if (isBreak) {
             this._countdownLabel.text = `${state.remainingSeconds}s`;
+            if (modeChanged)
+                this._actor.grab_key_focus();
+        }
 
         this._centerOnMonitor();
     }
@@ -123,11 +122,9 @@ export class BreakPromptCard {
 
         const [, natWidth] = this._actor.get_preferred_width(-1);
         const [, natHeight] = this._actor.get_preferred_height(natWidth);
-        const width = this._actor.width > 0 ? this._actor.width : natWidth;
-        const height = this._actor.height > 0 ? this._actor.height : natHeight;
 
-        const x = monitor.x + Math.round((monitor.width - width) / 2);
-        const y = monitor.y + Math.round((monitor.height - height) / 2);
+        const x = monitor.x + Math.round((monitor.width - natWidth) / 2);
+        const y = monitor.y + Math.round((monitor.height - natHeight) / 2);
         this._actor.set_position(x, y);
     }
 
@@ -139,11 +136,7 @@ export class BreakPromptCard {
         Main.layoutManager.removeChrome(this._actor);
         this._actor.destroy();
         this._actor = null;
-        this._closeButton = null;
-        this._titleLabel = null;
         this._countdownLabel = null;
         this._actionsBox = null;
-        this._takeBreakButton = null;
-        this._continueButton = null;
     }
 }

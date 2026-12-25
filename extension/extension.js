@@ -95,6 +95,7 @@ export default class LookAwayExtension extends Extension {
         this._idleMonitor = null;
         this._idleWatchId = null;
         this._userActiveWatchId = null;
+        this._fullscreenSignalId = null;
 
         this._controller = new BreakController({
             onStateChange: state => this._onStateChange(state),
@@ -108,17 +109,47 @@ export default class LookAwayExtension extends Extension {
 
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         this._setupIdleMonitor();
+        this._setupFullscreenMonitor();
+        this._onFullscreenChanged();
         this._onStateChange(this._controller.getState());
     }
 
     disable() {
         this._clearTimer();
         this._teardownIdleMonitor();
+        this._teardownFullscreenMonitor();
         this._destroyPromptCard();
 
         this._indicator?.destroy();
         this._indicator = null;
         this._controller = null;
+    }
+
+    _setupFullscreenMonitor() {
+        this._fullscreenSignalId = global.display.connect(
+            'in-fullscreen-changed',
+            () => this._onFullscreenChanged()
+        );
+    }
+
+    _onFullscreenChanged() {
+        this._controller?.onFullscreenChanged(this._isAnyMonitorFullscreen());
+    }
+
+    _isAnyMonitorFullscreen() {
+        const nMonitors = global.display.get_n_monitors();
+        for (let i = 0; i < nMonitors; i++) {
+            if (global.display.get_monitor_in_fullscreen(i))
+                return true;
+        }
+        return false;
+    }
+
+    _teardownFullscreenMonitor() {
+        if (this._fullscreenSignalId !== null) {
+            global.display.disconnect(this._fullscreenSignalId);
+            this._fullscreenSignalId = null;
+        }
     }
 
     _setupIdleMonitor() {

@@ -81,9 +81,14 @@ export class BreakController {
     resume() {
         if (this._mode !== BreakMode.PAUSED)
             return;
-        this._endTimeMs = this._now() + this._pausedRemainingMs;
+        const remainingMs = this._pausedRemainingMs;
         this._clearPauseState();
-        this._mode = BreakMode.WORKING;
+        if (remainingMs === 0) {
+            this._mode = BreakMode.PROMPTING;
+        } else {
+            this._endTimeMs = this._now() + remainingMs;
+            this._mode = BreakMode.WORKING;
+        }
         this._emit();
     }
 
@@ -98,15 +103,34 @@ export class BreakController {
         this._emit();
     }
 
-    _pause({byIdle}) {
+    onFullscreenChanged(isFullscreen) {
+        if (isFullscreen) {
+            this._pause({byFullscreen: true});
+            return;
+        }
+        if (!this._pausedByFullscreen)
+            return;
+        this.resume();
+    }
+
+    _pause({byIdle = false, byFullscreen = false} = {}) {
+        if (this._mode === BreakMode.PROMPTING && byFullscreen) {
+            this._pausedRemainingMs = 0;
+            this._pausedByIdle = false;
+            this._pausedByFullscreen = true;
+            this._mode = BreakMode.PAUSED;
+            this._emit();
+            return;
+        }
         if (this._mode !== BreakMode.WORKING)
             return;
         const remainingMs = Math.max(0, this._endTimeMs - this._now());
-        if (remainingMs === 0) {
+        if (remainingMs === 0 && !byFullscreen) {
             this._mode = BreakMode.PROMPTING;
         } else {
             this._pausedRemainingMs = remainingMs;
             this._pausedByIdle = byIdle;
+            this._pausedByFullscreen = byFullscreen;
             this._mode = BreakMode.PAUSED;
         }
         this._emit();
@@ -115,6 +139,7 @@ export class BreakController {
     _clearPauseState() {
         this._pausedRemainingMs = 0;
         this._pausedByIdle = false;
+        this._pausedByFullscreen = false;
     }
 
     togglePause() {

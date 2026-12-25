@@ -307,4 +307,121 @@ describe('BreakController', () => {
         assert.equal(controller.getState().mode, BreakMode.PROMPTING);
         assert.equal(events.length, afterPrompting);
     });
+
+    it('pauses active work timer on fullscreen enter and resumes remaining time on exit', () => {
+        let nowMs = 1_000_000;
+        const events = [];
+        const controller = new BreakController({
+            workMinutes: 20,
+            now: () => nowMs,
+            onStateChange: state => events.push(state),
+        });
+
+        nowMs += 90_000; // 18m 30s left
+        controller.onFullscreenChanged(true);
+        const paused = controller.getState();
+        assert.equal(paused.mode, BreakMode.PAUSED);
+        assert.equal(paused.remainingSeconds, 1110);
+        assert.equal(paused.remainingMinutes, 19);
+        assert.equal(paused.nextTickSeconds, null);
+        assert.equal(events.length, 1);
+
+        // Time passes while fullscreen — timer stays paused and no prompt fires
+        nowMs += 30 * 60_000;
+        controller.tick();
+        assert.equal(controller.getState().mode, BreakMode.PAUSED);
+        assert.equal(controller.getState().remainingSeconds, 1110);
+
+        // Leaving fullscreen resumes with remaining time and tick aligned to minute boundary
+        controller.onFullscreenChanged(false);
+        const resumed = controller.getState();
+        assert.equal(resumed.mode, BreakMode.WORKING);
+        assert.equal(resumed.remainingSeconds, 1110);
+        assert.equal(resumed.remainingMinutes, 19);
+        assert.equal(resumed.nextTickSeconds, 30);
+        assert.equal(events.length, 2);
+    });
+
+    it('suppresses break prompt during fullscreen and shows it on exit', () => {
+        let nowMs = 1_000_000;
+        const events = [];
+        const controller = new BreakController({
+            workMinutes: 1,
+            now: () => nowMs,
+            onStateChange: state => events.push(state),
+        });
+
+        // Case 1: Enter fullscreen when work timer has already hit zero
+        nowMs += 60_000;
+        controller.onFullscreenChanged(true);
+        assert.equal(controller.getState().mode, BreakMode.PAUSED);
+        assert.equal(controller.getState().remainingSeconds, 0);
+        assert.equal(controller.getState().nextTickSeconds, null);
+
+        // Exiting fullscreen surfaces the deferred prompt instead of stalling
+        controller.onFullscreenChanged(false);
+        assert.equal(controller.getState().mode, BreakMode.PROMPTING);
+        assert.equal(controller.getState().nextTickSeconds, null);
+
+        // Case 2: Enter fullscreen while already prompting
+        controller.onFullscreenChanged(true);
+        assert.equal(controller.getState().mode, BreakMode.PAUSED);
+        assert.equal(controller.getState().remainingSeconds, 0);
+        controller.onFullscreenChanged(false);
+        assert.equal(controller.getState().mode, BreakMode.PROMPTING);
+    });
+
+    it('preserves manual pause, idle pause, and active break states across fullscreen transitions', () => {
+        let nowMs = 1_000_000;
+        const events = [];
+        const controller = new BreakController({
+            workMinutes: 20,
+            breakSeconds: 20,
+            now: () => nowMs,
+            onStateChange: state => events.push(state),
+        });
+
+        // Leaving fullscreen while working is a no-op
+        controller.onFullscreenChanged(false);
+        assert.equal(events.length, 0);
+
+        // Manual pause stays paused across fullscreen enter -> exit
+        nowMs += 5 * 60_000;
+        controller.pause();
+        const afterManualPause = events.length;
+        controller.onFullscreenChanged(true);
+        controller.onFullscreenChanged(false);
+        assert.equal(controller.getState().mode, BreakMode.PAUSED);
+        assert.equal(controller.getState().remainingMinutes, 15);
+        assert.equal(events.length, afterManualPause);
+
+        // Idle pause is not resumed by leaving fullscreen, and still resets on user active
+        controller.resume();
+        controller.onIdle();
+        const afterIdle = events.length;
+        controller.onFullscreenChanged(true);
+        controller.onFullscreenChanged(false);
+        assert.equal(controller.getState().mode, BreakMode.PAUSED);
+        assert.equal(controller.getState().remainingMinutes, 15);
+        assert.equal(events.length, afterIdle);
+        controller.onUserActive();
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 20);
+
+        // Manual resume clears fullscreen flag so a later exit does not emit or alter state
+        controller.onFullscreenChanged(true);
+        controller.resume();
+        const afterResume = events.length;
+        controller.onFullscreenChanged(false);
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(events.length, afterResume);
+
+        // Active break is not disrupted by fullscreen enter -> exit
+        controller.takeBreak();
+        const afterBreak = events.length;
+        controller.onFullscreenChanged(true);
+        controller.onFullscreenChanged(false);
+        assert.equal(controller.getState().mode, BreakMode.BREAK);
+        assert.equal(events.length, afterBreak);
+    });
 });

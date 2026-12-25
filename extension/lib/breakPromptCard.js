@@ -7,7 +7,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {BreakMode} from './breakController.js';
 
-export const DEFAULT_COVER_CONFIG = Object.freeze({
+const DEFAULT_BG_RGB = Object.freeze({r: 30, g: 30, b: 34});
+
+const DEFAULT_COVER_CONFIG = Object.freeze({
     enabled: true,
     title: "It's time to stop, look away",
     subtitle: 'Look at something 20 feet away for 20 seconds.',
@@ -50,7 +52,7 @@ function parseHexColor(color) {
         };
     }
 
-    return {r: 30, g: 30, b: 34};
+    return DEFAULT_BG_RGB;
 }
 
 function getReadableImageUri(path) {
@@ -73,6 +75,7 @@ export class BreakPromptCard {
         this._onTakeBreak = onTakeBreak;
         this._onDismiss = onDismiss;
         this._config = normalizeCoverConfig(config);
+        this._cachedImageUri = getReadableImageUri(this._config.bgImage);
         this._backdrops = [];
         this._destroyed = false;
 
@@ -208,7 +211,11 @@ export class BreakPromptCard {
         if (this._destroyed)
             return;
 
-        this._config = normalizeCoverConfig(config);
+        const nextConfig = normalizeCoverConfig(config);
+        if (nextConfig.bgImage !== this._config.bgImage)
+            this._cachedImageUri = getReadableImageUri(nextConfig.bgImage);
+
+        this._config = nextConfig;
         this._applyTextConfig();
         this._rebuildBackdrops();
         this._raiseCard();
@@ -245,7 +252,7 @@ export class BreakPromptCard {
         const {r, g, b} = parseHexColor(this._config.bgColor);
         const alpha = (this._config.bgOpacity / 100).toFixed(3);
         const tintStyle = `background-color: rgba(${r}, ${g}, ${b}, ${alpha});`;
-        const imageUri = getReadableImageUri(this._config.bgImage);
+        const imageUri = this._cachedImageUri;
 
         for (const monitor of monitors) {
             const backdrop = new St.Widget({
@@ -261,7 +268,7 @@ export class BreakPromptCard {
             if (imageUri) {
                 const imageLayer = new St.Widget({
                     style_class: 'lookaway-cover-image',
-                    style: `background-image: url("${imageUri}"); background-size: cover; background-position: center;`,
+                    style: `background-image: url("${imageUri}");`,
                     x_expand: true,
                     y_expand: true,
                 });

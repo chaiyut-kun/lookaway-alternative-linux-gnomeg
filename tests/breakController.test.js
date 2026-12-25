@@ -224,4 +224,76 @@ describe('BreakController', () => {
         assert.equal(snoozed.remainingSeconds, 300);
         assert.equal(snoozed.nextTickSeconds, 60);
     });
+
+    it('pauses active work timer on idle and resets the work session when user returns', () => {
+        let nowMs = 1_000_000;
+        const events = [];
+        const controller = new BreakController({
+            workMinutes: 20,
+            now: () => nowMs,
+            onStateChange: state => events.push(state),
+        });
+
+        nowMs += 5 * 60_000;
+        controller.onIdle();
+        const paused = controller.getState();
+        assert.equal(paused.mode, BreakMode.PAUSED);
+        assert.equal(paused.remainingMinutes, 15);
+        assert.equal(paused.remainingSeconds, 900);
+        assert.equal(paused.nextTickSeconds, null);
+        assert.equal(events.length, 1);
+
+        // Returning after being idle resets to a fresh 20m work session
+        nowMs += 10 * 60_000;
+        controller.onUserActive();
+        const resumed = controller.getState();
+        assert.equal(resumed.mode, BreakMode.WORKING);
+        assert.equal(resumed.remainingMinutes, 20);
+        assert.equal(resumed.remainingSeconds, 1200);
+        assert.equal(resumed.nextTickSeconds, 60);
+        assert.equal(events.length, 2);
+    });
+
+    it('preserves manual pause, prompting, and break states across idle and active events', () => {
+        let nowMs = 1_000_000;
+        const events = [];
+        const controller = new BreakController({
+            workMinutes: 20,
+            breakSeconds: 20,
+            now: () => nowMs,
+            onStateChange: state => events.push(state),
+        });
+
+        // onUserActive while working is a no-op
+        controller.onUserActive();
+        assert.equal(events.length, 0);
+
+        // Manual pause stays paused across idle -> active
+        nowMs += 5 * 60_000;
+        controller.pause();
+        const afterManualPause = events.length;
+        controller.onIdle();
+        controller.onUserActive();
+        assert.equal(controller.getState().mode, BreakMode.PAUSED);
+        assert.equal(controller.getState().remainingMinutes, 15);
+        assert.equal(events.length, afterManualPause);
+
+        // Manual resume clears idle flag so a later onUserActive does not reset
+        controller.resume();
+        controller.onIdle();
+        controller.resume();
+        const afterResume = events.length;
+        controller.onUserActive();
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 15);
+        assert.equal(events.length, afterResume);
+
+        // Active break is not disrupted by idle -> active
+        controller.takeBreak();
+        const afterBreak = events.length;
+        controller.onIdle();
+        controller.onUserActive();
+        assert.equal(controller.getState().mode, BreakMode.BREAK);
+        assert.equal(events.length, afterBreak);
+    });
 });

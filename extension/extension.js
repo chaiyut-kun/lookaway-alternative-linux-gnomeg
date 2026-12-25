@@ -12,6 +12,8 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {BreakController, BreakMode} from './lib/breakController.js';
 import {BreakPromptCard} from './lib/breakPromptCard.js';
 
+const DEFAULT_IDLE_TIMEOUT_MS = 3 * 60 * 1000;
+
 function formatIndicatorLabel(state) {
     switch (state.mode) {
     case BreakMode.PAUSED:
@@ -90,6 +92,9 @@ export default class LookAwayExtension extends Extension {
     enable() {
         this._timerId = null;
         this._promptCard = null;
+        this._idleMonitor = null;
+        this._idleWatchId = null;
+        this._userActiveWatchId = null;
 
         this._controller = new BreakController({
             onStateChange: state => this._onStateChange(state),
@@ -102,16 +107,54 @@ export default class LookAwayExtension extends Extension {
         });
 
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        this._setupIdleMonitor();
         this._onStateChange(this._controller.getState());
     }
 
     disable() {
         this._clearTimer();
+        this._teardownIdleMonitor();
         this._destroyPromptCard();
 
         this._indicator?.destroy();
         this._indicator = null;
         this._controller = null;
+    }
+
+    _setupIdleMonitor() {
+        this._idleMonitor = global.backend.get_core_idle_monitor();
+        this._idleWatchId = this._idleMonitor.add_idle_watch(
+            DEFAULT_IDLE_TIMEOUT_MS,
+            () => this._onIdle()
+        );
+    }
+
+    _onIdle() {
+        this._controller?.onIdle();
+        if (!this._idleMonitor)
+            return;
+
+        if (this._userActiveWatchId !== null) {
+            this._idleMonitor.remove_watch(this._userActiveWatchId);
+            this._userActiveWatchId = null;
+        }
+
+        this._userActiveWatchId = this._idleMonitor.add_user_active_watch(() => {
+            this._userActiveWatchId = null;
+            this._controller?.onUserActive();
+        });
+    }
+
+    _teardownIdleMonitor() {
+        if (this._idleMonitor) {
+            if (this._idleWatchId !== null)
+                this._idleMonitor.remove_watch(this._idleWatchId);
+            if (this._userActiveWatchId !== null)
+                this._idleMonitor.remove_watch(this._userActiveWatchId);
+        }
+        this._idleWatchId = null;
+        this._userActiveWatchId = null;
+        this._idleMonitor = null;
     }
 
     _onStateChange(state) {

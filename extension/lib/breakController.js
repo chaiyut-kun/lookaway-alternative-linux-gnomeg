@@ -92,7 +92,23 @@ export class BreakController {
             return;
         this._endTimeMs = this._now() + this._pausedRemainingMs;
         this._pausedRemainingMs = 0;
+        this._pausedByIdle = false;
         this._mode = BreakMode.WORKING;
+        this._emit();
+    }
+
+    onIdle() {
+        if (this._mode !== BreakMode.WORKING)
+            return;
+        this.pause();
+        if (this._mode === BreakMode.PAUSED)
+            this._pausedByIdle = true;
+    }
+
+    onUserActive() {
+        if (!this._pausedByIdle)
+            return;
+        this._startWorkSession();
         this._emit();
     }
 
@@ -113,6 +129,7 @@ export class BreakController {
             return;
         this._mode = BreakMode.BREAK;
         this._pausedRemainingMs = 0;
+        this._pausedByIdle = false;
         this._endTimeMs = this._now() + this._breakMs;
         this._emit();
     }
@@ -122,6 +139,7 @@ export class BreakController {
             return;
         this._mode = BreakMode.WORKING;
         this._pausedRemainingMs = 0;
+        this._pausedByIdle = false;
         this._endTimeMs = this._now() + this._snoozeMs;
         this._emit();
     }
@@ -129,6 +147,7 @@ export class BreakController {
     _startWorkSession() {
         this._mode = BreakMode.WORKING;
         this._pausedRemainingMs = 0;
+        this._pausedByIdle = false;
         this._endTimeMs = this._now() + this._workMs;
     }
 

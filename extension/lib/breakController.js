@@ -12,6 +12,8 @@ const PauseReason = Object.freeze({
     FULLSCREEN: 'fullscreen',
 });
 
+const VALID_PAUSE_REASONS = new Set(Object.values(PauseReason));
+
 export class BreakController {
     constructor({
         workMinutes = 20,
@@ -19,15 +21,40 @@ export class BreakController {
         snoozeMinutes = 5,
         now = () => Date.now(),
         onStateChange = null,
+        onSnapshot = null,
+        initialSnapshot = null,
     } = {}) {
         this._workMs = workMinutes * 60 * 1000;
         this._breakMs = breakSeconds * 1000;
         this._snoozeMs = snoozeMinutes * 60 * 1000;
         this._now = now;
         this._onStateChange = onStateChange;
+        this._onSnapshot = onSnapshot;
         this._isFullscreen = false;
 
-        this._startWorkSession();
+        if (!this._restoreFromSnapshot(initialSnapshot))
+            this._startWorkSession();
+        this._lastSnapshotKey = JSON.stringify(this.getSnapshot());
+    }
+
+    getSnapshot() {
+        const isCounting = this._mode === BreakMode.WORKING || this._mode === BreakMode.BREAK;
+        const isPaused = this._mode === BreakMode.PAUSED;
+        return {
+            mode: this._mode,
+            endTimeMs: isCounting ? this._endTimeMs : null,
+            pausedRemainingMs: isPaused ? this._pausedRemainingMs : 0,
+            pauseReason: isPaused ? this._pauseReason : PauseReason.NONE,
+        };
+    }
+
+    updateConfig({workMinutes, breakSeconds, snoozeMinutes} = {}) {
+        if (workMinutes !== undefined)
+            this._workMs = workMinutes * 60 * 1000;
+        if (breakSeconds !== undefined)
+            this._breakMs = breakSeconds * 1000;
+        if (snoozeMinutes !== undefined)
+            this._snoozeMs = snoozeMinutes * 60 * 1000;
     }
 
     getState() {
@@ -186,7 +213,62 @@ export class BreakController {
         this._endTimeMs = this._now() + this._workMs;
     }
 
+    _restoreFromSnapshot(snapshot) {
+        if (!snapshot || typeof snapshot !== 'object')
+            return false;
+
+        switch (snapshot.mode) {
+        case BreakMode.WORKING:
+            if (!Number.isFinite(snapshot.endTimeMs))
+                return false;
+            this._clearPauseState();
+            if (this._now() >= snapshot.endTimeMs) {
+                this._mode = BreakMode.PROMPTING;
+            } else {
+                this._mode = BreakMode.WORKING;
+                this._endTimeMs = snapshot.endTimeMs;
+            }
+            return true;
+        case BreakMode.BREAK:
+            if (!Number.isFinite(snapshot.endTimeMs))
+                return false;
+            if (this._now() >= snapshot.endTimeMs)
+                this._startWorkSession();
+            else {
+                this._clearPauseState();
+                this._mode = BreakMode.BREAK;
+                this._endTimeMs = snapshot.endTimeMs;
+            }
+            return true;
+        case BreakMode.PAUSED:
+            if (!Number.isFinite(snapshot.pausedRemainingMs) || snapshot.pausedRemainingMs < 0)
+                return false;
+            this._mode = BreakMode.PAUSED;
+            this._pausedRemainingMs = snapshot.pausedRemainingMs;
+            this._pauseReason = VALID_PAUSE_REASONS.has(snapshot.pauseReason)
+                ? snapshot.pauseReason
+                : PauseReason.MANUAL;
+            return true;
+        case BreakMode.PROMPTING:
+            this._clearPauseState();
+            this._mode = BreakMode.PROMPTING;
+            return true;
+        default:
+            return false;
+        }
+    }
+
     _emit() {
+        this._emitSnapshotIfChanged();
         this._onStateChange?.(this.getState());
+    }
+
+    _emitSnapshotIfChanged() {
+        const snapshot = this.getSnapshot();
+        const key = JSON.stringify(snapshot);
+        if (key === this._lastSnapshotKey)
+            return;
+        this._lastSnapshotKey = key;
+        this._onSnapshot?.(snapshot);
     }
 }

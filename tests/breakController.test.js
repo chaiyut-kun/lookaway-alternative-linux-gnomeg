@@ -448,4 +448,184 @@ describe('BreakController', () => {
         assert.equal(controller.getState().remainingMinutes, 20);
         assert.equal(controller.getState().nextTickSeconds, 60);
     });
+
+    it('emits snapshot only on state transitions and not on countdown ticks', () => {
+        let nowMs = 1_000_000;
+        const snapshots = [];
+        const controller = new BreakController({
+            workMinutes: 2,
+            breakSeconds: 3,
+            now: () => nowMs,
+            onSnapshot: snapshot => snapshots.push(snapshot),
+        });
+
+        // No snapshot spam during working minute ticks
+        nowMs += 60_000;
+        controller.tick();
+        assert.equal(snapshots.length, 0);
+
+        // Transition WORKING -> PROMPTING emits a snapshot
+        nowMs += 60_000;
+        controller.tick();
+        assert.equal(snapshots.length, 1);
+        assert.deepEqual(snapshots[0], {
+            mode: BreakMode.PROMPTING,
+            endTimeMs: null,
+            pausedRemainingMs: 0,
+            pauseReason: 'none',
+        });
+
+        // Transition PROMPTING -> BREAK emits a snapshot
+        controller.takeBreak();
+        assert.equal(snapshots.length, 2);
+        assert.deepEqual(snapshots[1], {
+            mode: BreakMode.BREAK,
+            endTimeMs: nowMs + 3_000,
+            pausedRemainingMs: 0,
+            pauseReason: 'none',
+        });
+
+        // Per-second ticks during BREAK do not emit snapshots
+        nowMs += 1_000;
+        controller.tick();
+        nowMs += 1_000;
+        controller.tick();
+        assert.equal(snapshots.length, 2);
+
+        // Transition BREAK -> WORKING emits a snapshot
+        nowMs += 1_000;
+        controller.tick();
+        assert.equal(snapshots.length, 3);
+        assert.deepEqual(snapshots[2], {
+            mode: BreakMode.WORKING,
+            endTimeMs: nowMs + 2 * 60_000,
+            pausedRemainingMs: 0,
+            pauseReason: 'none',
+        });
+    });
+
+    it('restores working, paused, prompting, and break state accurately from snapshots', () => {
+        let nowMs = 1_000_000;
+        let lastSnapshot = null;
+        const first = new BreakController({
+            workMinutes: 20,
+            breakSeconds: 20,
+            now: () => nowMs,
+            onSnapshot: snapshot => {
+                lastSnapshot = snapshot;
+            },
+        });
+
+        // Recover mid-session WORKING state after simulated restart
+        const workingSnapshot = first.getSnapshot();
+        nowMs += 5 * 60_000;
+        const restoredWorking = new BreakController({
+            workMinutes: 20,
+            breakSeconds: 20,
+            now: () => nowMs,
+            initialSnapshot: workingSnapshot,
+        });
+        assert.equal(restoredWorking.getState().mode, BreakMode.WORKING);
+        assert.equal(restoredWorking.getState().remainingMinutes, 15);
+        assert.equal(restoredWorking.getState().nextTickSeconds, 60);
+
+        // Recover WORKING whose deadline passed during restart -> PROMPTING
+        nowMs += 20 * 60_000;
+        const restoredElapsed = new BreakController({
+            workMinutes: 20,
+            now: () => nowMs,
+            initialSnapshot: workingSnapshot,
+        });
+        assert.equal(restoredElapsed.getState().mode, BreakMode.PROMPTING);
+        assert.equal(restoredElapsed.getState().nextTickSeconds, null);
+
+        // Recover PAUSED state preserving remaining time and pause reason (idle resets on user active)
+        const second = new BreakController({
+            workMinutes: 20,
+            now: () => nowMs,
+            onSnapshot: snapshot => {
+                lastSnapshot = snapshot;
+            },
+        });
+        nowMs += 4 * 60_000;
+        second.onIdle();
+        const idleSnapshot = lastSnapshot;
+        nowMs += 10 * 60_000;
+        const restoredIdle = new BreakController({
+            workMinutes: 20,
+            now: () => nowMs,
+            initialSnapshot: idleSnapshot,
+        });
+        assert.equal(restoredIdle.getState().mode, BreakMode.PAUSED);
+        assert.equal(restoredIdle.getState().remainingMinutes, 16);
+        restoredIdle.onUserActive();
+        assert.equal(restoredIdle.getState().mode, BreakMode.WORKING);
+        assert.equal(restoredIdle.getState().remainingMinutes, 20);
+
+        // Recover active BREAK and expired BREAK
+        second.takeBreak();
+        const breakSnapshot = lastSnapshot;
+        nowMs += 5_000;
+        const restoredBreak = new BreakController({
+            workMinutes: 20,
+            breakSeconds: 20,
+            now: () => nowMs,
+            initialSnapshot: breakSnapshot,
+        });
+        assert.equal(restoredBreak.getState().mode, BreakMode.BREAK);
+        assert.equal(restoredBreak.getState().remainingSeconds, 15);
+
+        nowMs += 20_000;
+        const restoredExpiredBreak = new BreakController({
+            workMinutes: 20,
+            breakSeconds: 20,
+            now: () => nowMs,
+            initialSnapshot: breakSnapshot,
+        });
+        assert.equal(restoredExpiredBreak.getState().mode, BreakMode.WORKING);
+        assert.equal(restoredExpiredBreak.getState().remainingMinutes, 20);
+
+        // Invalid snapshot falls back cleanly to a fresh work session
+        const fallback = new BreakController({
+            workMinutes: 20,
+            now: () => nowMs,
+            initialSnapshot: {mode: 'bogus'},
+        });
+        assert.equal(fallback.getState().mode, BreakMode.WORKING);
+        assert.equal(fallback.getState().remainingMinutes, 20);
+    });
+
+    it('applies updated durations dynamically without disrupting the active session', () => {
+        let nowMs = 1_000_000;
+        const controller = new BreakController({
+            workMinutes: 20,
+            breakSeconds: 20,
+            snoozeMinutes: 5,
+            now: () => nowMs,
+        });
+
+        nowMs += 5 * 60_000;
+        controller.updateConfig({
+            workMinutes: 30,
+            breakSeconds: 45,
+            snoozeMinutes: 10,
+        });
+
+        // Current working session continues undisturbed
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 15);
+
+        // Next break uses updated breakSeconds
+        controller.takeBreak();
+        assert.equal(controller.getState().remainingSeconds, 45);
+
+        // Snooze uses updated snoozeMinutes
+        controller.snooze();
+        assert.equal(controller.getState().mode, BreakMode.WORKING);
+        assert.equal(controller.getState().remainingMinutes, 10);
+
+        // Reset uses updated workMinutes
+        controller.reset();
+        assert.equal(controller.getState().remainingMinutes, 30);
+    });
 });

@@ -1,2 +1,6 @@
 # todo extensions
 todos.json
+
+# build artifacts
+extension/schemas/gschemas.compiled
+*.shell-extension.zip

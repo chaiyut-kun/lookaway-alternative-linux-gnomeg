@@ -14,6 +14,16 @@ import {BreakPromptCard} from './lib/breakPromptCard.js';
 
 const DEFAULT_IDLE_TIMEOUT_MS = 3 * 60 * 1000;
 
+function parseSnapshot(raw) {
+    if (!raw)
+        return null;
+    try {
+        return JSON.parse(raw);
+    } catch {
+        return null;
+    }
+}
+
 function formatIndicatorLabel(state) {
     switch (state.mode) {
     case BreakMode.PAUSED:
@@ -71,6 +81,12 @@ class LookAwayIndicator extends PanelMenu.Button {
         this._resetItem = new PopupMenu.PopupMenuItem('Reset');
         this._resetItem.connectObject('activate', () => callbacks.onReset(), this);
         this.menu.addMenuItem(this._resetItem);
+
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        this._prefsItem = new PopupMenu.PopupMenuItem('Preferences');
+        this._prefsItem.connectObject('activate', () => callbacks.onOpenPreferences(), this);
+        this.menu.addMenuItem(this._prefsItem);
     }
 
     updateState(state) {
@@ -96,18 +112,31 @@ export default class LookAwayExtension extends Extension {
         this._idleWatchId = null;
         this._userActiveWatchId = null;
         this._fullscreenSignalId = null;
+        this._settings = this.getSettings();
+        this._settingsSignalIds = [];
 
+        const rawSnapshot = this._settings.get_string('timer-state-snapshot');
         this._controller = new BreakController({
+            workMinutes: this._settings.get_int('work-interval-minutes'),
+            breakSeconds: this._settings.get_int('break-duration-seconds'),
+            snoozeMinutes: this._settings.get_int('snooze-duration-minutes'),
+            initialSnapshot: parseSnapshot(rawSnapshot),
             onStateChange: state => this._onStateChange(state),
+            onSnapshot: snapshot => this._saveSnapshot(snapshot),
         });
+        const initialStateSnapshot = this._controller.getSnapshot();
+        if (rawSnapshot !== JSON.stringify(initialStateSnapshot))
+            this._saveSnapshot(initialStateSnapshot);
 
         this._indicator = new LookAwayIndicator(this.path, {
             onTakeBreak: () => this._controller?.takeBreak(),
             onTogglePause: () => this._controller?.togglePause(),
             onReset: () => this._controller?.reset(),
+            onOpenPreferences: () => this.openPreferences(),
         });
 
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        this._setupSettingsListeners();
         this._setupIdleMonitor();
         this._setupFullscreenMonitor();
         this._onFullscreenChanged();
@@ -116,6 +145,7 @@ export default class LookAwayExtension extends Extension {
 
     disable() {
         this._clearTimer();
+        this._teardownSettingsListeners();
         this._teardownIdleMonitor();
         this._teardownFullscreenMonitor();
         this._destroyPromptCard();
@@ -123,6 +153,43 @@ export default class LookAwayExtension extends Extension {
         this._indicator?.destroy();
         this._indicator = null;
         this._controller = null;
+        this._settings = null;
+    }
+
+    _setupSettingsListeners() {
+        const durationKeys = [
+            'work-interval-minutes',
+            'break-duration-seconds',
+            'snooze-duration-minutes',
+        ];
+        for (const key of durationKeys) {
+            const id = this._settings.connect(`changed::${key}`, () => {
+                this._controller?.updateConfig({
+                    workMinutes: this._settings.get_int('work-interval-minutes'),
+                    breakSeconds: this._settings.get_int('break-duration-seconds'),
+                    snoozeMinutes: this._settings.get_int('snooze-duration-minutes'),
+                });
+            });
+            this._settingsSignalIds.push(id);
+        }
+
+        const idleId = this._settings.connect('changed::idle-threshold-minutes', () => {
+            this._teardownIdleMonitor();
+            this._setupIdleMonitor();
+        });
+        this._settingsSignalIds.push(idleId);
+    }
+
+    _teardownSettingsListeners() {
+        if (this._settings) {
+            for (const id of this._settingsSignalIds)
+                this._settings.disconnect(id);
+        }
+        this._settingsSignalIds = [];
+    }
+
+    _saveSnapshot(snapshot) {
+        this._settings?.set_string('timer-state-snapshot', JSON.stringify(snapshot));
     }
 
     _setupFullscreenMonitor() {
@@ -153,9 +220,12 @@ export default class LookAwayExtension extends Extension {
     }
 
     _setupIdleMonitor() {
+        const thresholdMs = this._settings
+            ? this._settings.get_int('idle-threshold-minutes') * 60 * 1000
+            : DEFAULT_IDLE_TIMEOUT_MS;
         this._idleMonitor = global.backend.get_core_idle_monitor();
         this._idleWatchId = this._idleMonitor.add_idle_watch(
-            DEFAULT_IDLE_TIMEOUT_MS,
+            thresholdMs,
             () => this._onIdle()
         );
     }

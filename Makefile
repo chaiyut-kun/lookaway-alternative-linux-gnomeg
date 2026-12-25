@@ -2,9 +2,12 @@ UUID := lookaway@chaiyut-kun.github.io
 EXT_SRC := $(CURDIR)/extension
 EXT_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 
-.PHONY: install enable disable reload status test pack devkit uninstall
+.PHONY: schemas install enable disable reload status test pack devkit uninstall
 
-install:
+schemas:
+	glib-compile-schemas $(EXT_SRC)/schemas
+
+install: schemas
 	mkdir -p $(dir $(EXT_DIR))
 	ln -sfn $(EXT_SRC) $(EXT_DIR)
 

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.lookaway" path="/org/gnome/shell/extensions/lookaway/">
+    <key name="work-interval-minutes" type="i">
+      <range min="1" max="180"/>
+      <default>20</default>
+      <summary>Work interval (minutes)</summary>
+      <description>Duration of each work session before prompting for a break.</description>
+    </key>
+    <key name="break-duration-seconds" type="i">
+      <range min="5" max="300"/>
+      <default>20</default>
+      <summary>Break duration (seconds)</summary>
+      <description>Duration of each guided eye break countdown.</description>
+    </key>
+    <key name="idle-threshold-minutes" type="i">
+      <range min="1" max="60"/>
+      <default>3</default>
+      <summary>Idle pause threshold (minutes)</summary>
+      <description>Minutes of inactivity before automatically pausing the work timer.</description>
+    </key>
+    <key name="snooze-duration-minutes" type="i">
+      <range min="1" max="60"/>
+      <default>5</default>
+      <summary>Snooze duration (minutes)</summary>
+      <description>Minutes to postpone the next break when clicking Continue Working.</description>
+    </key>
+    <key name="timer-state-snapshot" type="s">
+      <default>''</default>
+      <summary>Timer state snapshot</summary>
+      <description>JSON snapshot of the timer mode and target timestamp written on state transitions only.</description>
+    </key>
+  </schema>
+</schemalist>
